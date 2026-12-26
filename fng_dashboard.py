@@ -98,7 +98,9 @@ def chart(name, df):
     ]
     for label, col, axis, color, width in lines:
         fig.add_scatter(x=df.index, y=df[col], name=label, yaxis=axis,
-                        line=dict(color=color, width=width))
+                        line=dict(color=color, width=width),
+                        yhoverformat=",.2f" if col == "price" else ".1f",
+                        hoverlabel=dict(namelength=-1))
 
     frame = dict(showline=True, linecolor="#333", zeroline=False)
     fig.update_layout(
@@ -113,7 +115,7 @@ def chart(name, df):
                     entrywidthmode="pixels", bordercolor="#ccc", borderwidth=1,
                     bgcolor="rgba(255,255,255,0.8)"),
         xaxis=dict(domain=[0, 0.88], title="Date", tickformat="%Y-%m",
-                   dtick="M1", mirror=True, automargin=True, **frame),
+                   dtick="M1", mirror=True, hoverformat="%Y-%m-%d", automargin=True, **frame),
         yaxis=dict(range=[-4, 104], tick0=0, automargin=True, dtick=20, gridcolor="#ddd",
                    title=dict(text="Fear & Greed Index", font=dict(color="#e31a1c")),
                    **frame),
