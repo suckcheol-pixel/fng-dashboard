@@ -127,20 +127,25 @@ def chart(name, df):
 
 
 st.set_page_config(page_title="Fear & Greed Dashboard", layout="wide")
-st.title("Fear & Greed + EMA20 + Oscillator")
+ua = st.context.headers.get("User-Agent", "")
+is_mobile = st.sidebar.toggle("모바일 보기", value=any(k in ua for k in ("Mobile", "Android", "iPhone")))
+if is_mobile:
+    st.markdown("#### Fear & Greed 대시보드")
+else:
+    st.title("Fear & Greed + EMA20 + Oscillator")
 
 months = st.sidebar.radio("기간", [3, 6, 12], index=1, format_func=lambda m: f"{m}개월")
 use_cnn = st.sidebar.checkbox("미국 지수는 CNN F&G 사용", value=True)
 
 
-sell_line = st.sidebar.slider("과매수 기준", 60, 95, 80)
+sell_line = st.sidebar.slider("과매수 기준 (F&G·오실레이터 둘 다 이상)", 50, 90, 60)
 buy_line = st.sidebar.slider("과매도 기준", 5, 40, 20)
 
 
 def add_signals(fig, df):
     f = (df["fng"] + df["osc"]) / 2  # F&G와 오실레이터의 평균
     # 과매수(빨강) / 과매도(초록) 기간 배경
-    for mask, color in [(f >= sell_line, "red"), (f <= buy_line, "green")]:
+    for mask, color in [((df["fng"] >= sell_line) & (df["osc"] >= sell_line), "red"), (f <= buy_line, "green")]:
         groups = (mask != mask.shift()).cumsum()
         for _, part in f[mask].groupby(groups[mask]):
             fig.add_vrect(x0=part.index[0] - pd.Timedelta(hours=12),
@@ -152,6 +157,27 @@ def add_signals(fig, df):
     return fig
 
 
+def mobilize(fig, name, df):
+    last = df.iloc[-1]
+    fig.update_layout(
+        height=480, font=dict(size=11), dragmode=False,
+        margin=dict(l=28, r=44, t=60, b=90),
+        title=dict(x=0.5, xanchor="center", font=dict(size=14), text=(
+            f"{name}<br><sup>F&G {last.fng:.1f} | EMA20 {last.ema20:.1f} | "
+            f"Osc {last.osc:.1f}</sup>")),
+        legend=dict(x=0, y=-0.1, yanchor="top", entrywidth=0.5,
+                    entrywidthmode="fraction", borderwidth=0),
+        xaxis=dict(domain=[0, 1], title=None, tickformat="%y.%m", nticks=5,
+                   dtick=None, fixedrange=True),
+        yaxis=dict(title=None, fixedrange=True),
+        yaxis2=dict(title=None, fixedrange=True, nticks=5),
+        yaxis3=dict(visible=False, fixedrange=True),  # 왼쪽 0~100 눈금과 같음
+    )
+    fig.update_traces(line_width=1.5)
+    fig.update_traces(line_width=2.8, selector=dict(name=name))
+    return fig
+
+
 @st.fragment(run_every=60)
 def dashboard():
     st.caption(f"마지막 갱신 {datetime.now():%Y-%m-%d %H:%M:%S} · 60초마다 자동 갱신")
@@ -160,9 +186,12 @@ def dashboard():
             df, source = build(name, months, use_cnn)
             st.caption(f"F&G 출처: {source} · 최근 일자 {df.index[-1]:%Y-%m-%d}")
             now = (df["fng"].iloc[-1] + df["osc"].iloc[-1]) / 2
-            state = "과매수" if now >= sell_line else "과매도" if now <= buy_line else "중립"
+            state = "과매수" if min(df["fng"].iloc[-1], df["osc"].iloc[-1]) >= sell_line else "과매도" if now <= buy_line else "중립"
             st.markdown(f"**{name} 현재 상태: {state} (합산 평균 {now:.1f})**")
-            st.plotly_chart(add_signals(chart(name, df), df), width="stretch", key=name, theme=None)
+            fig = add_signals(chart(name, df), df)
+            if is_mobile:
+                fig = mobilize(fig, name, df)
+            st.plotly_chart(fig, config={"displayModeBar": not is_mobile}, width="stretch", key=name, theme=None)
         except Exception as e:
             st.error(f"{name}: {e}")
 
